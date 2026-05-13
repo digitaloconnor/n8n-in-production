@@ -1,0 +1,620 @@
+{
+  "name": "Send employee security awareness briefing to Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "04387d76-e4bc-4234-a517-05715dee2b3a",
+      "name": "Daily at 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        256,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 7
+      },
+      "id": "38af6e5f-9d45-4eaa-929d-4dc916bf08ae",
+      "name": "Merge All News Sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        912,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse and normalize RSS feeds — input is pre-parsed by RSS Feed Read nodes\nconst items = $input.all();\nconst now = Date.now();\nconst threeDaysAgo = now - 3 * 24 * 60 * 60 * 1000;\n\nconst processedArticles = [];\nconst seenUrls = new Set();\n\nconst stripHtml = (html) => {\n  if (!html) return '';\n  return html\n    .replace(/<[^>]*>/g, '')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&quot;/g, '\"')\n    .replace(/&#39;/g, \"'\");\n};\n\nconst getSourceName = (url) => {\n  if (!url) return 'Security News';\n  if (url.includes('bleepingcomputer')) return 'BleepingComputer';\n  if (url.includes('theverge')) return 'The Verge';\n  if (url.includes('wired')) return 'Wired';\n  if (url.includes('grahamcluley')) return 'Graham Cluley';\n  if (url.includes('krebsonsecurity')) return 'Krebs on Security';\n  if (url.includes('securitymagazine')) return 'Security Magazine';\n  if (url.includes('okta')) return 'Okta Identity Blog';\n  return 'Security News';\n};\n\nfor (const item of items) {\n  try {\n    const json = item.json;\n\n    // RSS Feed Read nodes output one item per article — fields are already parsed strings\n    const url = json.link || json.guid || json.id;\n    if (!url || seenUrls.has(url)) continue;\n\n    // Prefer isoDate (always ISO 8601), fall back to pubDate string\n    const pubDateStr = json.isoDate || json.pubDate || json.published || json.updated;\n    const pubDate = new Date(pubDateStr).getTime();\n    if (isNaN(pubDate) || pubDate < threeDaysAgo) continue;\n\n    seenUrls.add(url);\n\n    const title = json.title || 'No title';\n    // contentSnippet is pre-stripped plain text; fall back to content or summary\n    const description = json.contentSnippet || json.summary || json.content || '';\n    const author = json.creator || json['dc:creator'] || json.author || 'Unknown';\n    // categories is already an array of strings from RSS Feed Read\n    const categories = Array.isArray(json.categories) ? json.categories.slice(0, 3) : [];\n\n    processedArticles.push({\n      title: stripHtml(String(title)),\n      description: stripHtml(String(description)).substring(0, 400),\n      url,\n      source: getSourceName(url),\n      publishedAt: pubDateStr || new Date().toISOString(),\n      author: stripHtml(String(author)),\n      relevance: 0,\n      categories,\n    });\n  } catch (error) {\n    console.error('Error processing item:', error.message);\n  }\n}\n\nconsole.log(`Processed ${processedArticles.length} articles from ${items.length} items`);\n\nif (processedArticles.length === 0) {\n  return [{ json: { error: 'No articles processed', message: 'Check RSS feeds or date filters' } }];\n}\n\nconst employeeKeywords = [\n  'password', 'phishing', 'scam', 'email', 'breach', 'hack',\n  'ransomware', 'malware', 'update', 'patch', 'two-factor',\n  '2fa', 'mfa', 'authentication', 'vpn', 'remote work',\n  'social engineering', 'credential', 'data leak', 'personal data',\n  'privacy', 'security tip', 'how to', 'protect', 'warning',\n  'alert', 'employee', 'workplace', 'business', 'company',\n];\n\nconst popularCompanies = [\n  'microsoft', 'google', 'apple', 'facebook', 'meta', 'amazon',\n  'zoom', 'slack', 'dropbox', 'salesforce', 'adobe',\n];\n\nfor (const article of processedArticles) {\n  let score = 0;\n  const combined = (article.title + ' ' + article.description).toLowerCase();\n\n  for (const keyword of employeeKeywords) {\n    if (combined.includes(keyword)) score += 10;\n  }\n  for (const company of popularCompanies) {\n    if (combined.includes(company)) score += 8;\n  }\n\n  const hoursAgo = (now - new Date(article.publishedAt).getTime()) / (1000 * 60 * 60);\n  if (hoursAgo < 24) score += 15;\n  else if (hoursAgo < 48) score += 10;\n\n  if (combined.includes('how to') || combined.includes('tips') || combined.includes('guide') || combined.includes('protect yourself')) {\n    score += 12;\n  }\n\n  article.relevance = score;\n}\n\nreturn processedArticles.map(article => ({ json: article }));"
+      },
+      "id": "63e50b1d-e498-4b4c-9219-92088a5f5e48",
+      "name": "Parse & Normalize RSS Feeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter for employee-relevant security content\nconst items = $input.all();\n\nconsole.log(`📥 Received ${items.length} items to filter`);\n\nconst relevantKeywords = [\n  'password', 'phishing', 'scam', 'email', 'breach', 'ransomware',\n  'malware', 'update', 'patch', 'two-factor', '2fa', 'mfa',\n  'authentication', 'security', 'hack', 'data', 'privacy',\n  'credential', 'vpn', 'remote', 'fraud', 'alert',\n  'warning', 'leak', 'steal', 'attack', 'threat'\n];\n\nconst excludeKeywords = [\n  'nfl', 'nba', 'soccer', 'football match', 'baseball',\n  'formula 1', 'f1 race', 'golf tournament', 'tennis match',\n  'recipe collection', 'cooking show', 'restaurant review'\n];\n\nconst filteredArticles = [];\n\nfor (const item of items) {\n  const title = (item.json.title || '').toLowerCase();\n  const description = (item.json.description || '').toLowerCase();\n  const combined = title + ' ' + description;\n  \n  let shouldExclude = false;\n  for (const keyword of excludeKeywords) {\n    if (combined.includes(keyword)) { shouldExclude = true; break; }\n  }\n  if (shouldExclude) continue;\n  \n  let isRelevant = false;\n  for (const keyword of relevantKeywords) {\n    if (combined.includes(keyword)) { isRelevant = true; break; }\n  }\n  \n  if (isRelevant) filteredArticles.push(item);\n}\n\nconsole.log(`Filter: ${items.length} in → ${filteredArticles.length} out`);\n\n// Fallback: if over-filtered, pass top 10 anyway\nif (filteredArticles.length === 0 && items.length > 0) {\n  console.warn('All articles filtered out — passing top 10 unfiltered');\n  return items.slice(0, 10);\n}\n\nreturn filteredArticles;"
+      },
+      "id": "a81b8732-f83d-4b33-a5d8-c5da94396f61",
+      "name": "Filter Employee-Relevant Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst sorted = items.sort((a, b) => (b.json.relevance || 0) - (a.json.relevance || 0));\nreturn sorted.slice(0, 10).map(item => ({ json: { ...item.json, category: 'must-know' } }));"
+      },
+      "id": "eb0d9f31-0f57-4bb7-9c04-ac03028bf425",
+      "name": "Top 10 Must-Know Stories",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst sorted = items.sort((a, b) => new Date(b.json.publishedAt) - new Date(a.json.publishedAt));\nreturn sorted.slice(0, 10).map(item => ({ json: { ...item.json, category: 'latest' } }));"
+      },
+      "id": "7d389da3-bbca-4563-a0a1-ec1022143b5a",
+      "name": "Top 10 Latest Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        736
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1d569b61-1654-4409-992f-0e76e5f97faa",
+      "name": "Merge Must-Know + Latest",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2176,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare data for Employee-Friendly AI Analysis\nconst items = $input.all();\n\nconsole.log(`📥 Received ${items.length} items for AI preparation`);\n\nif (items.length === 0) {\n  return [{ json: { articleText: 'No articles available.', articleCount: 0, mustKnowCount: 0, latestCount: 0 } }];\n}\n\nconst articles = items.map(item => {\n  const json = item.json || {};\n  return {\n    title: json.title || 'Untitled Article',\n    description: (json.description || 'No description available').substring(0, 250),\n    url: json.url || '#',\n    source: json.source || 'Unknown Source',\n    category: json.category || 'general',\n    publishedAt: json.publishedAt || new Date().toISOString(),\n    relevance: json.relevance || 0\n  };\n});\n\nconst mustKnow = articles.filter(a => a.category === 'must-know').slice(0, 10);\nconst latest = articles.filter(a => a.category === 'latest').slice(0, 10);\n\nlet articleText = '=== TOP 10 MUST-KNOW SECURITY STORIES ===\\n\\n';\nmustKnow.forEach((art, idx) => {\n  articleText += `${idx + 1}. ${art.title}\\n   Source: ${art.source}\\n   Published: ${new Date(art.publishedAt).toLocaleString()}\\n   Description: ${art.description}\\n   URL: ${art.url}\\n\\n`;\n});\n\narticleText += '\\n=== TOP 10 LATEST SECURITY UPDATES ===\\n\\n';\nlatest.forEach((art, idx) => {\n  articleText += `${idx + 1}. ${art.title}\\n   Source: ${art.source}\\n   Published: ${new Date(art.publishedAt).toLocaleString()}\\n   Description: ${art.description}\\n   URL: ${art.url}\\n\\n`;\n});\n\nreturn [{ json: { articleText, articleCount: articles.length, mustKnowCount: mustKnow.length, latestCount: latest.length } }];"
+      },
+      "id": "be6be047-5ec5-4eb3-811b-83bee2970dc8",
+      "name": "Prepare Data for AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.articleText }}",
+        "options": {
+          "systemMessage": "You are a friendly security awareness coach creating a daily briefing for NON-TECHNICAL employees. Your goal is to educate and empower, not overwhelm.\n\n**AUDIENCE:**\nGeneral employees with NO security background: marketing, sales, HR, executives, administrative staff.\n\n**YOUR TASK:**\nCreate an engaging, easy-to-understand security briefing with:\n- **5 MUST-KNOW STORIES** (most relevant to employees)\n- **3 PRACTICAL SECURITY TIPS** (actionable today)\n- **WHAT THIS MEANS FOR YOU** (business impact)\n\n**CRITICAL RULES FOR NON-TECHNICAL WRITING:**\n1. NO technical jargon (CVE, IOC, exploit, vulnerability)\n2. USE plain English (\"security flaw\" not \"vulnerability\")\n3. EXPLAIN like talking to a friend\n4. FOCUS on \"what should I do?\" not \"how does it work?\"\n5. RELATE to daily work activities\n6. MAKE it actionable and practical\n7. AVOID fear-mongering, be informative\n\n**OUTPUT FORMAT (MUST BE VALID JSON):**\n```json\n{\n  \"greeting\": \"Good morning! Here's what you need to know about staying safe online today.\",\n  \"mustKnowStories\": [\n    {\n      \"rank\": 1,\n      \"title\": \"Simple, clear title (no jargon)\",\n      \"source\": \"Source Name\",\n      \"summary\": \"2-3 sentences in plain English explaining what happened and why it matters\",\n      \"url\": \"https://...\",\n      \"whatThisMeans\": \"How this affects you at work\",\n      \"whatYouShouldDo\": \"One clear action you can take today\"\n    }\n  ],\n  \"securityTips\": [\n    {\n      \"tip\": \"Short, actionable tip\",\n      \"why\": \"Why this matters in 1 sentence\",\n      \"howTo\": \"Simple 2-3 step instructions\"\n    }\n  ],\n  \"whatThisMeansForYou\": \"2-3 sentences about the bigger picture\",\n  \"rememberThis\": \"One memorable takeaway for the day\"\n}\n```"
+        }
+      },
+      "id": "fbd0e699-17db-46fd-bfae-f6aad9d6f5ac",
+      "name": "AI Agent: Employee Awareness",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1488,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Send employee security awareness briefing to Telegram\n\n**Who's it for:** Security and IT teams who want to keep non-technical employees informed about current threats without overwhelming them with jargon.\n\n**How it works:**\n1. Fires daily at 9 AM\n2. Fetches articles from 7 public security RSS feeds in parallel (no API keys required)\n3. Normalises varied RSS/Atom formats, deduplicates by URL, drops articles older than 3 days\n4. Scores and filters for employee relevance (phishing, passwords, breaches, software updates)\n5. GPT-4o rewrites stories in plain English: 5 must-know stories, 3 security tips, key takeaway\n6. Posts a formatted HTML message to your Telegram chat or channel\n\n**Requirements:**\n- OpenAI API credential (for GPT-4o)\n- Telegram Bot credential (telegramApi)\n\n**How to set up:**\n1. Create a Telegram bot via @BotFather and get your bot token\n2. Get your Telegram chat ID (user or channel)\n3. Attach OpenAI credential to `OpenAI Chat Model (GPT-4o)`\n4. Attach Telegram Bot credential to `Send briefing to Telegram`\n5. Set your Telegram Chat ID in the `Send briefing to Telegram` node\n6. Activate the workflow\n\n**How to customise:**\n- **Change schedule:** Edit the `Daily at 9 AM` trigger node to fire at a different time\n- **Add/remove RSS feeds:** Add or remove RSS Feed Read nodes and update the Merge node input count\n- **Adjust relevance scoring:** Edit keyword lists in `Parse & Normalize RSS Feeds` and `Filter Employee-Relevant Content`\n- **Change output format:** Edit the `Format For Telegram` code node to restructure the message layout\n- **Target a Telegram channel:** Use a channel username (e.g. `@mychannel`) instead of a numeric chat ID",
+        "height": 460,
+        "width": 500,
+        "color": 3
+      },
+      "id": "a0000001-0000-4000-8000-000000000001",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Trigger\n\nFires daily at 9 AM and fans out immediately to all 7 RSS feeds in parallel. If a feed is dead or slow, the Merge node still completes on the remaining inputs — one bad feed does not kill the run.",
+        "height": 180,
+        "width": 300,
+        "color": 4
+      },
+      "id": "a0000002-0000-4000-8000-000000000002",
+      "name": "Section 1 - Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -112,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. RSS Collection\n\n7 public security feeds fetched in parallel (no API keys). Merge node waits for all 7 inputs before continuing. If a feed times out after 30s, that input arrives empty — the merge still completes.",
+        "height": 1540,
+        "width": 300,
+        "color": "#6D2626"
+      },
+      "id": "a0000003-0000-4000-8000-000000000003",
+      "name": "Section 2 - RSS Collection",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        512,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Parse, Filter & Rank\n\nNormalises RSS and Atom feed formats, deduplicates by URL, drops articles >3 days old. Keyword scoring for employee relevance. Two sort passes: top 10 by relevance score + top 10 by recency. Fallback: if all filtered out, top 10 pass through unfiltered.",
+        "height": 564,
+        "width": 900,
+        "color": 4
+      },
+      "id": "a0000004-0000-4000-8000-000000000004",
+      "name": "Section 3 - Parse Filter Rank",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. AI Briefing & Telegram Output\n\nGPT-4o rewrites articles into plain English for non-technical staff. Output is strict JSON parsed and formatted as HTML, then posted to Telegram.",
+        "height": 644,
+        "width": 900,
+        "color": 4
+      },
+      "id": "a0000005-0000-4000-8000-000000000005",
+      "name": "Section 4 - AI and Output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "maxTokens": 3000
+        }
+      },
+      "id": "12b2ed87-b856-40ec-abd4-18470e91ff89",
+      "name": "OpenAI Chat Model (GPT-4o)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        1344
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2144,
+        1088
+      ],
+      "id": "ffa63a14-b156-4b74-a3ac-4834c28e3856",
+      "name": "Send briefing to Telegram",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.bleepingcomputer.com/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        176
+      ],
+      "id": "9946432b-5616-4061-837f-ae527043db1f",
+      "name": "Bleeping Computer RSS"
+    },
+    {
+      "parameters": {
+        "url": "https://www.theverge.com/rss/index.xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        320
+      ],
+      "id": "095ce6cd-b4dd-473d-8865-1e15e160e944",
+      "name": "The Verge RSS"
+    },
+    {
+      "parameters": {
+        "url": "https://www.wired.com/feed/category/security/latest/rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        480
+      ],
+      "id": "1deb0dd2-41cb-4444-ba82-46ef90d8b5a2",
+      "name": "Wired RSS"
+    },
+    {
+      "parameters": {
+        "url": "https://grahamcluley.com/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        624
+      ],
+      "id": "8cd3bd85-6d2a-4afc-b1ed-6f616785d0f0",
+      "name": "Graham Cluley RSS"
+    },
+    {
+      "parameters": {
+        "url": "https://krebsonsecurity.com/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        800
+      ],
+      "id": "b29e593a-878c-4437-9c3c-1c2db8bf42ba",
+      "name": "Krebs on Security RSS"
+    },
+    {
+      "parameters": {
+        "url": "https://www.securitymagazine.com/rss/topic/2233",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        960
+      ],
+      "id": "65e97c23-fe15-4561-8623-c9a9cc70ad2c",
+      "name": "Security Magazine RSS"
+    },
+    {
+      "parameters": {
+        "url": "https://sec.okta.com/rss.xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        1120
+      ],
+      "id": "bc578d8e-6ae3-43c1-8ca6-56fa3978f12c",
+      "name": "Okta RSS"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format AI briefing as a Telegram message (HTML mode)\nconst aiOutput = $json.output;\nlet parsedData;\n\ntry {\n  const cleanOutput = aiOutput.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  parsedData = JSON.parse(cleanOutput);\n} catch (error) {\n  console.error('Failed to parse AI output:', error);\n  return [{ json: { text: '⚠️ Error formatting security briefing.', parse_mode: 'HTML' } }];\n}\n\n// Escape characters that break Telegram HTML mode\nconst esc = (str) => String(str || '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst today = new Date().toLocaleDateString('en-US', {\n  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'\n});\n\nlet msg = '';\n\nmsg += `🔐 <b>Daily Security Awareness Brief</b>\\n`;\nmsg += `📅 ${esc(today)}\\n\\n`;\nmsg += `👋 ${esc(parsedData.greeting)}\\n\\n`;\n\nmsg += `<b>━━━━━━━━━━━━━━━━━━━━━━</b>\\n`;\nmsg += `📰 <b>MUST-KNOW SECURITY STORIES</b>\\n`;\nmsg += `<b>━━━━━━━━━━━━━━━━━━━━━━</b>\\n\\n`;\n\nconst stories = parsedData.mustKnowStories.slice(0, 5);\nfor (const story of stories) {\n  msg += `<b>${story.rank}. ${esc(story.title)}</b>\\n`;\n  msg += `📌 <i>${esc(story.source)}</i>\\n\\n`;\n  msg += `${esc(story.summary)}\\n\\n`;\n  msg += `💡 <b>What this means:</b> ${esc(story.whatThisMeans)}\\n`;\n  msg += `✅ <b>Action:</b> ${esc(story.whatYouShouldDo)}\\n`;\n  msg += `🔗 <a href=\"${esc(story.url)}\">Read the full story</a>\\n\\n`;\n}\n\nmsg += `<b>━━━━━━━━━━━━━━━━━━━━━━</b>\\n`;\nmsg += `💡 <b>TODAY'S SECURITY TIPS</b>\\n`;\nmsg += `<b>━━━━━━━━━━━━━━━━━━━━━━</b>\\n\\n`;\n\nconst tips = parsedData.securityTips.slice(0, 3);\nfor (let i = 0; i < tips.length; i++) {\n  const tip = tips[i];\n  msg += `<b>Tip ${i + 1}: ${esc(tip.tip)}</b>\\n`;\n  msg += `🤔 <b>Why:</b> ${esc(tip.why)}\\n`;\n  msg += `📝 <b>How:</b> ${esc(tip.howTo)}\\n\\n`;\n}\n\nmsg += `<b>━━━━━━━━━━━━━━━━━━━━━━</b>\\n\\n`;\nmsg += `🎯 ${esc(parsedData.whatThisMeansForYou)}\\n\\n`;\nmsg += `🔑 <b>Remember today:</b> <i>${esc(parsedData.rememberThis)}</i>\\n\\n`;\nmsg += `🔐 <i>Questions? Ask your IT Security team.</i>`;\n\n// Telegram hard limit is 4096 chars — truncate gracefully if over\nconst MAX_LENGTH = 4096;\nlet finalMsg = msg;\nif (msg.length > MAX_LENGTH) {\n  finalMsg = msg.substring(0, MAX_LENGTH - 40) + '\\n\\n<i>[…see full briefing in thread]</i>';\n}\n\nreturn [{ json: { text: finalMsg, parse_mode: 'HTML', charCount: finalMsg.length } }];"
+      },
+      "id": "2517b0fc-ea21-4aab-8087-8a852a3580db",
+      "name": "Format For Telegram",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        1088
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily at 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Bleeping Computer RSS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "The Verge RSS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Wired RSS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Graham Cluley RSS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Krebs on Security RSS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Security Magazine RSS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Okta RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All News Sources": {
+      "main": [
+        [
+          {
+            "node": "Parse & Normalize RSS Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Normalize RSS Feeds": {
+      "main": [
+        [
+          {
+            "node": "Filter Employee-Relevant Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Employee-Relevant Content": {
+      "main": [
+        [
+          {
+            "node": "Top 10 Must-Know Stories",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Top 10 Latest Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Top 10 Must-Know Stories": {
+      "main": [
+        [
+          {
+            "node": "Merge Must-Know + Latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Top 10 Latest Updates": {
+      "main": [
+        [
+          {
+            "node": "Merge Must-Know + Latest",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Must-Know + Latest": {
+      "main": [
+        [
+          {
+            "node": "Prepare Data for AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Data for AI": {
+      "main": [
+        [
+          {
+            "node": "AI Agent: Employee Awareness",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent: Employee Awareness": {
+      "main": [
+        [
+          {
+            "node": "Format For Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (GPT-4o)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent: Employee Awareness",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send briefing to Telegram": {
+      "main": [
+        []
+      ]
+    },
+    "Bleeping Computer RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge All News Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "The Verge RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge All News Sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Wired RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge All News Sources",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Graham Cluley RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge All News Sources",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Krebs on Security RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge All News Sources",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "Security Magazine RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge All News Sources",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "Okta RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge All News Sources",
+            "type": "main",
+            "index": 6
+          }
+        ]
+      ]
+    },
+    "Format For Telegram": {
+      "main": [
+        [
+          {
+            "node": "Send briefing to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "5b7d0452-be52-4a0d-a382-ef97630a04b1",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": ""
+  },
+  "id": "Cqqpvgvmh5ZGKRsx",
+  "tags": []
+}

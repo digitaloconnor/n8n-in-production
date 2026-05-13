@@ -1,0 +1,828 @@
+{
+  "name": "Job Fairy — Multi-Board Job Search",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🧚 Job Fairy — Multi-Board Job Search\n\n**Runs daily at 8am.** Searches 10 Irish/global job boards, scores each job with Claude Sonnet, generates cover letters for 7+ jobs, saves all leads to Notion, and sends a Telegram summary.\n\n**Boards:**\n- Apify actors: Indeed IE, LinkedIn, IrishJobs.ie\n- HTTP scrapers: ITSearch, TechCareers, Morgan McKinley, Jobgether, Jobsora, RecruitIreland, Jobs.ie\n\n**Setup checklist:**\n1. Set `ANTHROPIC_API_KEY` in n8n Settings → Environment Variables\n2. Set `NOTION_TOKEN` in n8n Settings → Environment Variables\n3. Verify Apify credentials are set (reuses existing `Apify account`)\n4. Set your Telegram Chat ID in the **Telegram — Send Summary** node\n5. Verify LinkedIn actor ID (see sticky on that branch)\n6. Verify IrishJobs actor ID + input schema (see sticky)\n7. Test each HTTP scraper branch manually — some may need CSS selector tuning\n\n**Dedup:** Each job URL is checked against your Notion tracker before scoring. Already-present URLs are skipped.\n\n**Scoring (Claude):** 1–10. Jobs ≥ 7 get a cover letter drafted and appear in the Telegram summary. All scored jobs are saved to Notion as Leads.",
+        "height": 620,
+        "width": 600,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-2000, -400],
+      "id": "sticky-overview-001",
+      "name": "Sticky Note — Overview"
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ LinkedIn Actor\n\nActor used: `curious_coder/linkedin-jobs-scraper`\n\n**Before running:** Verify this actor exists on apify.com/store. If removed, search for an alternative LinkedIn jobs scraper and update:\n1. The `value` field in **LinkedIn — Run Actor** → actorId\n2. The `customBody` to match the actor's input schema\n\nCommon alternative: `apify/linkedin-jobs-scraper`",
+        "height": 280,
+        "width": 400,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-1100, -1620],
+      "id": "sticky-linkedin-001",
+      "name": "Sticky Note — LinkedIn"
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ IrishJobs.ie Actor\n\nActor: `fatihtahta/irishjobs-ie-scraper`\nCost: ~$4 per 1,000 jobs scraped.\n\nVerify the actor's input schema on Apify before running. Update `customBody` in **IrishJobs — Run Actor** if the field names differ.",
+        "height": 240,
+        "width": 380,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-1100, -1140],
+      "id": "sticky-irishjobs-001",
+      "name": "Sticky Note — IrishJobs"
+    },
+    {
+      "parameters": {
+        "content": "## ⚠️ HTTP Scrapers\n\nThese 7 branches scrape job boards without a dedicated Apify actor. Each Parse node uses regex to extract job links from HTML.\n\n**If a board returns 0 jobs:** Open that HTTP Request node, copy the URL into a browser, inspect the page structure, and update the regex in the corresponding Parse node.\n\n**Jobs.ie** may block automated requests — this is expected and won't break the workflow (Continue On Fail is enabled on all HTTP nodes).",
+        "height": 320,
+        "width": 420,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-1100, -280],
+      "id": "sticky-http-001",
+      "name": "Sticky Note — HTTP Scrapers"
+    },
+    {
+      "parameters": {
+        "content": "## 📊 Scoring Rubric\n\nClaude scores each job 1–10:\n\n**Role fit (0–4 pts):**\n- 4: Senior IT Support Eng, IT Ops Eng, Sysadmin, IT Engineer, EUC Eng\n- 2: Automation/AI/Systems Integration Eng\n- 0: IT Manager, Head of IT, field engineer, people management required\n\n**Salary (0–2 pts):**\n- 2: ≥€50k or unstated\n- 1: €45k–€49k\n- 0: <€45k (auto-reject)\n\n**Location (0–2 pts):**\n- 2: Cork office/hybrid\n- 1: EU remote (EU employer)\n- 0: non-EU remote, field/road only\n\n**Company fit (0–2 pts):**\n- 2: Modern SaaS/cloud/AI tooling\n- 1: Mixed or unclear\n- 0: On-prem only, no automation scope",
+        "height": 440,
+        "width": 400,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1400, -400],
+      "id": "sticky-scoring-001",
+      "name": "Sticky Note — Scoring"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1400, -200],
+      "id": "node-schedule-001",
+      "name": "Daily 8am"
+    },
+    {
+      "parameters": {
+        "actorId": {
+          "__rl": true,
+          "value": "MXLpngmVpE8WTESQr",
+          "mode": "list",
+          "cachedResultName": "🚀 Indeed jobs scraper [PPR]",
+          "cachedResultUrl": "https://console.apify.com/actors/MXLpngmVpE8WTESQr/input"
+        },
+        "customBody": "{\n  \"country\": \"ie\",\n  \"enableUniqueJobs\": true,\n  \"fromDays\": \"1\",\n  \"jobType\": \"fulltime\",\n  \"location\": \"cork\",\n  \"maxRows\": 100,\n  \"query\": \"Senior IT Support Engineer OR IT Operations Engineer OR Systems Administrator OR IT Engineer OR End User Computing Engineer\",\n  \"radius\": \"50\",\n  \"sort\": \"date\"\n}",
+        "waitForFinish": true
+      },
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [-1100, -960],
+      "id": "node-indeed-run-001",
+      "name": "Indeed — Run Actor",
+      "credentials": {
+        "apifyApi": {
+          "id": "2fHVRWxcN3E28QOq",
+          "name": "Apify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "Datasets",
+        "datasetId": "={{ $json.defaultDatasetId }}",
+        "options": {}
+      },
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [-800, -960],
+      "id": "node-indeed-data-001",
+      "name": "Indeed — Get Dataset",
+      "credentials": {
+        "apifyApi": {
+          "id": "2fHVRWxcN3E28QOq",
+          "name": "Apify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise Indeed items to standard Job Fairy format\nreturn $input.all()\n  .filter(item => item.json.jobUrl)\n  .map(item => {\n    const j = item.json;\n    return {\n      json: {\n        title: j.title || '',\n        company: j.companyName || '',\n        jobUrl: j.jobUrl || '',\n        description: (j.descriptionText || '').substring(0, 3000),\n        salary: (j.salary && j.salary.salaryText) ? j.salary.salaryText : '',\n        location: (j.location && j.location.city) ? j.location.city : '',\n        isRemote: j.isRemote || false,\n        datePosted: j.datePublished || '',\n        source: 'Indeed'\n      }\n    };\n  });"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-500, -960],
+      "id": "node-indeed-norm-001",
+      "name": "Indeed — Normalise"
+    },
+    {
+      "parameters": {
+        "actorId": {
+          "__rl": true,
+          "value": "curious_coder/linkedin-jobs-scraper",
+          "mode": "id"
+        },
+        "customBody": "{\n  \"queries\": \"Senior IT Support Engineer Cork Ireland\",\n  \"locationName\": \"Cork, Ireland\",\n  \"dateSincePosted\": \"past 24 hours\",\n  \"jobType\": \"full_time\",\n  \"limit\": 50\n}",
+        "waitForFinish": true
+      },
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [-1100, -1480],
+      "id": "node-linkedin-run-001",
+      "name": "LinkedIn — Run Actor",
+      "credentials": {
+        "apifyApi": {
+          "id": "2fHVRWxcN3E28QOq",
+          "name": "Apify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "Datasets",
+        "datasetId": "={{ $json.defaultDatasetId }}",
+        "options": {}
+      },
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [-800, -1480],
+      "id": "node-linkedin-data-001",
+      "name": "LinkedIn — Get Dataset",
+      "credentials": {
+        "apifyApi": {
+          "id": "2fHVRWxcN3E28QOq",
+          "name": "Apify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise LinkedIn items — field names vary by actor; covers common shapes\nreturn $input.all()\n  .filter(item => item.json.url || item.json.jobUrl || item.json.link)\n  .map(item => {\n    const j = item.json;\n    const jobUrl = j.url || j.jobUrl || j.link || '';\n    return {\n      json: {\n        title: j.title || j.jobTitle || '',\n        company: j.company || j.companyName || '',\n        jobUrl,\n        description: (j.description || j.descriptionText || j.jobDescription || '').substring(0, 3000),\n        salary: j.salary || j.salaryText || '',\n        location: j.location || j.city || '',\n        isRemote: String(j.workType || j.remote || '').toLowerCase().includes('remote'),\n        datePosted: j.postedAt || j.datePosted || j.publishedAt || '',\n        source: 'LinkedIn'\n      }\n    };\n  });"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-500, -1480],
+      "id": "node-linkedin-norm-001",
+      "name": "LinkedIn — Normalise"
+    },
+    {
+      "parameters": {
+        "actorId": {
+          "__rl": true,
+          "value": "fatihtahta/irishjobs-ie-scraper",
+          "mode": "id"
+        },
+        "customBody": "{\n  \"keywords\": \"IT Support Engineer\",\n  \"location\": \"Cork\",\n  \"maxItems\": 50\n}",
+        "waitForFinish": true
+      },
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [-1100, -540],
+      "id": "node-irishjobs-run-001",
+      "name": "IrishJobs — Run Actor",
+      "credentials": {
+        "apifyApi": {
+          "id": "2fHVRWxcN3E28QOq",
+          "name": "Apify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "Datasets",
+        "datasetId": "={{ $json.defaultDatasetId }}",
+        "options": {}
+      },
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [-800, -540],
+      "id": "node-irishjobs-data-001",
+      "name": "IrishJobs — Get Dataset",
+      "credentials": {
+        "apifyApi": {
+          "id": "2fHVRWxcN3E28QOq",
+          "name": "Apify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise IrishJobs items\nreturn $input.all()\n  .filter(item => item.json.url || item.json.jobUrl)\n  .map(item => {\n    const j = item.json;\n    return {\n      json: {\n        title: j.title || j.jobTitle || '',\n        company: j.company || j.companyName || '',\n        jobUrl: j.url || j.jobUrl || '',\n        description: (j.description || j.descriptionText || '').substring(0, 3000),\n        salary: j.salary || j.salaryText || j.salaryRange || '',\n        location: j.location || j.city || 'Cork',\n        isRemote: false,\n        datePosted: j.date || j.postedDate || '',\n        source: 'IrishJobs.ie'\n      }\n    };\n  });"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-500, -540],
+      "id": "node-irishjobs-norm-001",
+      "name": "IrishJobs — Normalise"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.itsearch.ie/jobs/",
+        "options": { "timeout": 30000, "response": { "response": { "neverError": true } } },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "q", "value": "IT Support Engineer" },
+            { "name": "l", "value": "Cork" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1100, -80],
+      "id": "node-itsearch-http-001",
+      "name": "ITSearch — HTTP Request",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse ITSearch.ie HTML — update selectors if this returns 0 results\nconst items = $input.all();\nconst results = [];\nfor (const item of items) {\n  const html = String(item.json.data || item.json.body || item.json || '');\n  if (!html || html.length < 100) continue;\n  const links = [...html.matchAll(/href=\"([^\"]*\\/job[s]?\\/[^\"?#]+)\"/gi)];\n  const titles = [...html.matchAll(/class=\"[^\"]*job[_-]?title[^\"]*\"[^>]*>\\s*<[^>]+>([^<]{5,80})/gi)];\n  for (let i = 0; i < Math.min(links.length, 50); i++) {\n    const raw = links[i][1];\n    const jobUrl = raw.startsWith('http') ? raw : `https://www.itsearch.ie${raw}`;\n    if (!jobUrl.includes('itsearch.ie')) continue;\n    results.push({ json: { title: titles[i] ? titles[i][1].trim() : 'IT Role', company: '', jobUrl, description: '', salary: '', location: 'Cork', isRemote: false, datePosted: '', source: 'ITSearch.ie' } });\n  }\n}\nreturn results.length ? results : [{ json: { _empty: true, source: 'ITSearch.ie', jobUrl: '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-800, -80],
+      "id": "node-itsearch-parse-001",
+      "name": "ITSearch — Parse"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.techcareers.ie/jobs/",
+        "options": { "timeout": 30000, "response": { "response": { "neverError": true } } },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "q", "value": "IT Support Engineer" },
+            { "name": "l", "value": "Cork" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1100, 120],
+      "id": "node-techcareers-http-001",
+      "name": "TechCareers — HTTP Request",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\nfor (const item of items) {\n  const html = String(item.json.data || item.json.body || item.json || '');\n  if (!html || html.length < 100) continue;\n  const links = [...html.matchAll(/href=\"([^\"]*\\/job[s]?\\/[^\"?#]+)\"/gi)];\n  const titles = [...html.matchAll(/class=\"[^\"]*job[_-]?title[^\"]*\"[^>]*>\\s*(?:<[^>]+>)?([^<]{5,80})/gi)];\n  for (let i = 0; i < Math.min(links.length, 50); i++) {\n    const raw = links[i][1];\n    const jobUrl = raw.startsWith('http') ? raw : `https://www.techcareers.ie${raw}`;\n    if (!jobUrl.includes('techcareers.ie')) continue;\n    results.push({ json: { title: titles[i] ? titles[i][1].trim() : 'Tech IT Role', company: '', jobUrl, description: '', salary: '', location: 'Cork', isRemote: false, datePosted: '', source: 'TechCareers.ie' } });\n  }\n}\nreturn results.length ? results : [{ json: { _empty: true, source: 'TechCareers.ie', jobUrl: '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-800, 120],
+      "id": "node-techcareers-parse-001",
+      "name": "TechCareers — Parse"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.morganmckinley.com/ie/jobs",
+        "options": { "timeout": 30000, "response": { "response": { "neverError": true } } },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "q", "value": "IT Support Engineer" },
+            { "name": "l", "value": "Cork" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1100, 320],
+      "id": "node-morgan-http-001",
+      "name": "Morgan McKinley — HTTP Request",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\nfor (const item of items) {\n  const html = String(item.json.data || item.json.body || item.json || '');\n  if (!html || html.length < 100) continue;\n  const links = [...html.matchAll(/href=\"([^\"]*morganmckinley\\.com[^\"]*\\/job[^\"?#]*)\"/gi)];\n  const titles = [...html.matchAll(/<h[23][^>]*>\\s*<a[^>]*>([^<]{5,80})/gi)];\n  const companies = [...html.matchAll(/class=\"[^\"]*company[^\"]*\"[^>]*>([^<]{2,60})</gi)];\n  for (let i = 0; i < Math.min(links.length, 50); i++) {\n    const raw = links[i][1];\n    const jobUrl = raw.startsWith('http') ? raw : `https://www.morganmckinley.com${raw}`;\n    results.push({ json: { title: titles[i] ? titles[i][1].trim() : 'IT Role', company: companies[i] ? companies[i][1].trim() : '', jobUrl, description: '', salary: '', location: 'Cork', isRemote: false, datePosted: '', source: 'Morgan McKinley' } });\n  }\n}\nreturn results.length ? results : [{ json: { _empty: true, source: 'Morgan McKinley', jobUrl: '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-800, 320],
+      "id": "node-morgan-parse-001",
+      "name": "Morgan McKinley — Parse"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://jobgether.com/offer",
+        "options": { "timeout": 30000, "response": { "response": { "neverError": true } } },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "q", "value": "IT Support Engineer" },
+            { "name": "location", "value": "Ireland" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1100, 520],
+      "id": "node-jobgether-http-001",
+      "name": "Jobgether — HTTP Request",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\nfor (const item of items) {\n  const html = String(item.json.data || item.json.body || item.json || '');\n  if (!html || html.length < 100) continue;\n  const links = [...html.matchAll(/href=\"([^\"]*jobgether\\.com\\/offer\\/[^\"?#]+)\"/gi)];\n  const titles = [...html.matchAll(/<h[23][^>]*>([^<]{5,80})</gi)];\n  for (let i = 0; i < Math.min(links.length, 50); i++) {\n    const raw = links[i][1];\n    const jobUrl = raw.startsWith('http') ? raw : `https://jobgether.com${raw}`;\n    results.push({ json: { title: titles[i] ? titles[i][1].trim() : 'IT Role', company: '', jobUrl, description: '', salary: '', location: 'Remote/Ireland', isRemote: true, datePosted: '', source: 'Jobgether' } });\n  }\n}\nreturn results.length ? results : [{ json: { _empty: true, source: 'Jobgether', jobUrl: '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-800, 520],
+      "id": "node-jobgether-parse-001",
+      "name": "Jobgether — Parse"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://ie.jobsora.com/",
+        "options": { "timeout": 30000, "response": { "response": { "neverError": true } } },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "q", "value": "IT Support Engineer" },
+            { "name": "l", "value": "Cork" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1100, 720],
+      "id": "node-jobsora-http-001",
+      "name": "Jobsora — HTTP Request",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\nfor (const item of items) {\n  const html = String(item.json.data || item.json.body || item.json || '');\n  if (!html || html.length < 100) continue;\n  const links = [...html.matchAll(/href=\"(https?:\\/\\/(?:ie\\.)?jobsora\\.com\\/[^\"?#]+)\"/gi)];\n  const titles = [...html.matchAll(/class=\"[^\"]*title[^\"]*\"[^>]*>([^<]{5,80})</gi)];\n  for (let i = 0; i < Math.min(links.length, 50); i++) {\n    const jobUrl = links[i][1];\n    if (jobUrl.includes('?') && !jobUrl.match(/\\/\\d+/)) continue;\n    results.push({ json: { title: titles[i] ? titles[i][1].trim() : 'IT Role', company: '', jobUrl, description: '', salary: '', location: 'Cork', isRemote: false, datePosted: '', source: 'Jobsora' } });\n  }\n}\nreturn results.length ? results : [{ json: { _empty: true, source: 'Jobsora', jobUrl: '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-800, 720],
+      "id": "node-jobsora-parse-001",
+      "name": "Jobsora — Parse"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.recruitireland.com/jobs/",
+        "options": { "timeout": 30000, "response": { "response": { "neverError": true } } },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "q", "value": "IT Support Engineer" },
+            { "name": "location", "value": "Cork" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1100, 920],
+      "id": "node-recruitireland-http-001",
+      "name": "RecruitIreland — HTTP Request",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\nfor (const item of items) {\n  const html = String(item.json.data || item.json.body || item.json || '');\n  if (!html || html.length < 100) continue;\n  const links = [...html.matchAll(/href=\"([^\"]*recruitireland\\.com[^\"]*\\/job[^\"?#]*)\"/gi)];\n  const titles = [...html.matchAll(/class=\"[^\"]*(?:job[_-]?title|position)[^\"]*\"[^>]*>([^<]{5,80})/gi)];\n  for (let i = 0; i < Math.min(links.length, 50); i++) {\n    const raw = links[i][1];\n    const jobUrl = raw.startsWith('http') ? raw : `https://www.recruitireland.com${raw}`;\n    results.push({ json: { title: titles[i] ? titles[i][1].trim() : 'IT Role', company: '', jobUrl, description: '', salary: '', location: 'Cork', isRemote: false, datePosted: '', source: 'RecruitIreland' } });\n  }\n}\nreturn results.length ? results : [{ json: { _empty: true, source: 'RecruitIreland', jobUrl: '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-800, 920],
+      "id": "node-recruitireland-parse-001",
+      "name": "RecruitIreland — Parse"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.jobs.ie/jobs/",
+        "options": { "timeout": 30000, "response": { "response": { "neverError": true } } },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "q", "value": "IT Support Engineer" },
+            { "name": "l", "value": "Cork" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1100, 1120],
+      "id": "node-jobsie-http-001",
+      "name": "Jobs.ie — HTTP Request",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Jobs.ie may block automated requests — failures are handled gracefully\nconst items = $input.all();\nconst results = [];\nfor (const item of items) {\n  const html = String(item.json.data || item.json.body || item.json || '');\n  if (!html || html.length < 100 || html.toLowerCase().includes('access denied') || html.toLowerCase().includes('blocked')) {\n    return [{ json: { _empty: true, _blocked: true, source: 'Jobs.ie', jobUrl: '' } }];\n  }\n  const links = [...html.matchAll(/href=\"([^\"]*jobs\\.ie[^\"]*\\/job[^\"?#]*)\"/gi)];\n  const titles = [...html.matchAll(/class=\"[^\"]*job[_-]?title[^\"]*\"[^>]*>([^<]{5,80})/gi)];\n  for (let i = 0; i < Math.min(links.length, 50); i++) {\n    const raw = links[i][1];\n    const jobUrl = raw.startsWith('http') ? raw : `https://www.jobs.ie${raw}`;\n    results.push({ json: { title: titles[i] ? titles[i][1].trim() : 'IT Role', company: '', jobUrl, description: '', salary: '', location: 'Cork', isRemote: false, datePosted: '', source: 'Jobs.ie' } });\n  }\n}\nreturn results.length ? results : [{ json: { _empty: true, source: 'Jobs.ie', jobUrl: '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-800, 1120],
+      "id": "node-jobsie-parse-001",
+      "name": "Jobs.ie — Parse"
+    },
+    {
+      "parameters": { "mode": "append" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [-200, -1220],
+      "id": "node-merge-1",
+      "name": "Merge 1 — Indeed + LinkedIn"
+    },
+    {
+      "parameters": { "mode": "append" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [-200, -800],
+      "id": "node-merge-2",
+      "name": "Merge 2 — + IrishJobs"
+    },
+    {
+      "parameters": { "mode": "append" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [-200, -440],
+      "id": "node-merge-3",
+      "name": "Merge 3 — + ITSearch"
+    },
+    {
+      "parameters": { "mode": "append" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [-200, -80],
+      "id": "node-merge-4",
+      "name": "Merge 4 — + TechCareers"
+    },
+    {
+      "parameters": { "mode": "append" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [-200, 280],
+      "id": "node-merge-5",
+      "name": "Merge 5 — + Morgan McKinley"
+    },
+    {
+      "parameters": { "mode": "append" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [-200, 640],
+      "id": "node-merge-6",
+      "name": "Merge 6 — + Jobgether"
+    },
+    {
+      "parameters": { "mode": "append" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [-200, 1000],
+      "id": "node-merge-7",
+      "name": "Merge 7 — + Jobsora"
+    },
+    {
+      "parameters": { "mode": "append" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [-200, 1360],
+      "id": "node-merge-8",
+      "name": "Merge 8 — + RecruitIreland"
+    },
+    {
+      "parameters": { "mode": "append" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [-200, 1720],
+      "id": "node-merge-9",
+      "name": "Merge 9 — + Jobs.ie"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Remove empty placeholder items from failed/empty scrapers\nreturn $input.all().filter(item => !item.json._empty && item.json.jobUrl && item.json.jobUrl.length > 10);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [200, 1720],
+      "id": "node-filter-empty-001",
+      "name": "Filter — Remove Empty"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.notion.com/v1/databases/a718a10b2dc44e65a6747d8cd126290d/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.NOTION_TOKEN }}" },
+            { "name": "Notion-Version", "value": "2022-06-28" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ filter: { property: 'Job URL', url: { equals: $json.jobUrl } }, page_size: 1 }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 1720],
+      "id": "node-notion-check-001",
+      "name": "Notion — Check Existing URL"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "check-new",
+              "leftValue": "={{ $json.results.length }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [800, 1720],
+      "id": "node-filter-new-001",
+      "name": "Filter — New Jobs Only"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({\n  model: 'claude-sonnet-4-6',\n  max_tokens: 512,\n  system: `You are a job match scoring assistant for Tony O'Connor, a Senior IT Support Engineer based in Cork, Ireland.\\n\\nTONY'S CV SUMMARY:\\nResults-driven IT Operations Specialist with 16+ years experience. Currently available (left VeChain Foundation Feb 2026).\\nCore: Multi-Cloud (GCP, Azure, Docker), Microsoft 365 & Entra ID Admin, Enterprise Monitoring (Datto, FreshDesk), SaaS Governance, Endpoint Mgmt (Intune, MDM, Apple Business Manager), Backup & DR, Security & Compliance (CompTIA Security+, Azure Fundamentals).\\nVeChain Foundation (Mar 2024–Feb 2026): Automation Engineer — 100+ workflows, n8n, Slack Grid migration, Deel IT deployment, Apple Business Manager.\\nDigitalWell/Welltel (Feb 2015–Mar 2024): Tier 2/3 — 200+ customer environments, Datto RMM, ITGlue.\\nPGi (Apr 2008–Feb 2015): Tier 1 EMEA support, MDM, Exchange 2010.\\n\\nSCORING RUBRIC (return total 1-10):\\nRole fit (0-4 pts): 4=Senior IT Support Eng/IT Ops Eng/Sysadmin/IT Engineer/EUC Eng/IT Infrastructure Eng/Senior Helpdesk; 2=Automation/AI/Systems Integration/Solutions Eng; 0=IT Manager/Head of IT/people management required/field engineer\\nSalary (0-2 pts): 2=>=EUR50k or not stated (assume ok); 1=EUR45k-49k; 0=<EUR45k (score 0 total, auto-reject)\\nLocation (0-2 pts): 2=Cork office or hybrid; 1=EU remote (EU employer); 0=non-EU remote only or field/road\\nCompany fit (0-2 pts): 2=modern SaaS/cloud/AI tooling (M365/Slack/GCP/Azure/n8n etc); 1=mixed/unclear; 0=on-prem only/MSP with no automation scope/pure call centre\\n\\nReturn JSON only, no commentary: {\"score\": <number 0-10>, \"reasoning\": \"<one sentence>\", \"salary_flag\": \"<stated salary or not stated>\"}`,\n  messages: [{ role: 'user', content: `Job Title: ${$json.title}\\nCompany: ${$json.company}\\nLocation: ${$json.location}\\nRemote: ${$json.isRemote}\\nSalary: ${$json.salary}\\nDescription: ${($json.description || '').substring(0, 2000)}\\n\\nScore this job for Tony.` }]\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 1720],
+      "id": "node-claude-score-001",
+      "name": "Claude — Score Job"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Claude's scoring response and merge with job data\nconst items = $input.all();\nreturn items.map(item => {\n  let score = 0, reasoning = '', salary_flag = '';\n  try {\n    const content = item.json.content[0].text;\n    const parsed = JSON.parse(content);\n    score = parsed.score || 0;\n    reasoning = parsed.reasoning || '';\n    salary_flag = parsed.salary_flag || '';\n  } catch(e) {\n    reasoning = 'Parsing error';\n  }\n  return {\n    json: {\n      ...item.json,\n      score,\n      reasoning,\n      salary_flag,\n      coverLetter: ''\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1400, 1720],
+      "id": "node-parse-score-001",
+      "name": "Parse — Score"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "score-check",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 7,
+              "operator": { "type": "number", "operation": "gte" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1700, 1720],
+      "id": "node-if-score-001",
+      "name": "IF — Score 7+"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({\n  model: 'claude-sonnet-4-6',\n  max_tokens: 1024,\n  system: `You are writing a cover letter for Tony O'Connor, Senior IT Support Engineer, Cork, Ireland.\\n\\nTONY'S PROFILE:\\n- 16 years IT experience (3 years automation engineering at VeChain Foundation, 9 years Tier 2/3 at DigitalWell/Welltel, 7 years Tier 1 at PGi)\\n- Left VeChain Foundation Feb 2026, now available\\n- Stack: n8n (25+ production workflows), Claude AI/LLM, M365 & Entra ID, GCP, Azure, Docker, Datto RMM, Apple Business Manager, Intune, MDM, CompTIA Security+, ITGlue\\n- April 2026 pivot: targeting internal IT support roles where automation can be applied once employed\\n\\nRULES:\\n- Max 280 words\\n- For IT support roles: frame automation as a day-1 value-add, not a distraction or stepping stone\\n- Directly address the overqualification concern if the role seems below his apparent level: Tony wants stability, office/hybrid culture, and a team where he can have real visible impact\\n- Tone: professional, confident, direct — not grovelling\\n- Do not fabricate experience — reframe/reorder real experience only\\n- Do not include salutation or sign-off — just the body paragraphs\\n- Close with: I would welcome the opportunity to discuss how I can contribute to [Company].\\n\\nReturn JSON only: {\"cover_letter\": \"<letter body>\"}`,\n  messages: [{ role: 'user', content: `Job Title: ${$json.title}\\nCompany: ${$json.company}\\nLocation: ${$json.location}\\nSalary: ${$json.salary}\\nScore reasoning: ${$json.reasoning}\\nDescription: ${($json.description || '').substring(0, 2000)}\\n\\nWrite the cover letter.` }]\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2000, 1520],
+      "id": "node-claude-cl-001",
+      "name": "Claude — Cover Letter"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Claude's cover letter response and attach to job item\nconst items = $input.all();\nreturn items.map(item => {\n  let coverLetter = '';\n  try {\n    const content = item.json.content[0].text;\n    const parsed = JSON.parse(content);\n    coverLetter = parsed.cover_letter || '';\n  } catch(e) {\n    coverLetter = '';\n  }\n  return { json: { ...item.json, coverLetter } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2300, 1520],
+      "id": "node-parse-cl-001",
+      "name": "Parse — Cover Letter"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/pages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.NOTION_TOKEN }}" },
+            { "name": "Notion-Version", "value": "2022-06-28" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({\n  parent: { database_id: 'a718a10b2dc44e65a6747d8cd126290d' },\n  properties: {\n    Company: { title: [{ text: { content: $json.company || 'Unknown' } }] },\n    'Job Title': { rich_text: [{ text: { content: $json.title || '' } }] },\n    'Job URL': { url: $json.jobUrl },\n    Status: { select: { name: 'Lead' } },\n    Location: { rich_text: [{ text: { content: $json.location || '' } }] },\n    'Work Type': { select: { name: $json.isRemote ? 'Remote' : 'Office/Hybrid' } },\n    'Date Found': { date: { start: new Date().toISOString().split('T')[0] } },\n    'Salary Range': { rich_text: [{ text: { content: $json.salary || 'Not stated' } }] },\n    Source: { rich_text: [{ text: { content: $json.source || '' } }] },\n    'Cover Letter': { rich_text: [{ text: { content: ($json.coverLetter || '').substring(0, 2000) } }] },\n    Notes: { rich_text: [{ text: { content: `Score: ${$json.score}/10 — ${$json.reasoning}` } }] }\n  }\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2600, 1520],
+      "id": "node-notion-create-high-001",
+      "name": "Notion — Save Lead (7+)"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/pages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.NOTION_TOKEN }}" },
+            { "name": "Notion-Version", "value": "2022-06-28" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({\n  parent: { database_id: 'a718a10b2dc44e65a6747d8cd126290d' },\n  properties: {\n    Company: { title: [{ text: { content: $json.company || 'Unknown' } }] },\n    'Job Title': { rich_text: [{ text: { content: $json.title || '' } }] },\n    'Job URL': { url: $json.jobUrl },\n    Status: { select: { name: 'Lead' } },\n    Location: { rich_text: [{ text: { content: $json.location || '' } }] },\n    'Work Type': { select: { name: $json.isRemote ? 'Remote' : 'Office/Hybrid' } },\n    'Date Found': { date: { start: new Date().toISOString().split('T')[0] } },\n    'Salary Range': { rich_text: [{ text: { content: $json.salary || 'Not stated' } }] },\n    Source: { rich_text: [{ text: { content: $json.source || '' } }] },\n    'Cover Letter': { rich_text: [{ text: { content: '' } }] },\n    Notes: { rich_text: [{ text: { content: `Score: ${$json.score}/10 — ${$json.reasoning}` } }] }\n  }\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2000, 1940],
+      "id": "node-notion-create-low-001",
+      "name": "Notion — Save Lead (<7)"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [2900, 1520],
+      "id": "node-aggregate-001",
+      "name": "Aggregate — 7+ Jobs"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format Telegram summary from all 7+ jobs found this run\nconst items = $input.all();\nif (!items || items.length === 0 || !items[0].json.data) {\n  return [{ json: { message: '🧚 *Job Fairy* — ' + new Date().toLocaleDateString('en-IE') + '\\n\\nNo high-scoring new jobs found today.' } }];\n}\n\nconst jobs = Array.isArray(items[0].json.data) ? items[0].json.data : items;\nconst date = new Date().toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short' });\n\nlet message = `🧚 *Job Fairy* — ${date}\\n`;\nmessage += `Found *${jobs.length}* new job${jobs.length !== 1 ? 's' : ''} scoring 7+\\n\\n`;\n\njobs.slice(0, 15).forEach((job, i) => {\n  const j = job.json || job;\n  const title = j.title || 'IT Role';\n  const company = j.company || 'Unknown';\n  const location = j.location || '';\n  const score = j.score || '?';\n  const url = j.jobUrl || '';\n  message += `*${i + 1}. ${title}*\\n`;\n  message += `${company}${location ? ' · ' + location : ''} — ${score}/10\\n`;\n  if (url) message += `${url}\\n`;\n  message += '\\n';\n});\n\nif (jobs.length > 15) {\n  message += `_...and ${jobs.length - 15} more in Notion_`;\n}\n\nreturn [{ json: { message: message.trim() } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3200, 1520],
+      "id": "node-format-telegram-001",
+      "name": "Format — Telegram Message"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [3500, 1520],
+      "id": "node-telegram-send-001",
+      "name": "Telegram — Send Summary",
+      "credentials": {
+        "telegramApi": {
+          "id": "CONFIGURE_TELEGRAM_CREDENTIAL",
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 8am": {
+      "main": [[
+        { "node": "Indeed — Run Actor", "type": "main", "index": 0 },
+        { "node": "LinkedIn — Run Actor", "type": "main", "index": 0 },
+        { "node": "IrishJobs — Run Actor", "type": "main", "index": 0 },
+        { "node": "ITSearch — HTTP Request", "type": "main", "index": 0 },
+        { "node": "TechCareers — HTTP Request", "type": "main", "index": 0 },
+        { "node": "Morgan McKinley — HTTP Request", "type": "main", "index": 0 },
+        { "node": "Jobgether — HTTP Request", "type": "main", "index": 0 },
+        { "node": "Jobsora — HTTP Request", "type": "main", "index": 0 },
+        { "node": "RecruitIreland — HTTP Request", "type": "main", "index": 0 },
+        { "node": "Jobs.ie — HTTP Request", "type": "main", "index": 0 }
+      ]]
+    },
+    "Indeed — Run Actor": { "main": [[{ "node": "Indeed — Get Dataset", "type": "main", "index": 0 }]] },
+    "Indeed — Get Dataset": { "main": [[{ "node": "Indeed — Normalise", "type": "main", "index": 0 }]] },
+    "Indeed — Normalise": { "main": [[{ "node": "Merge 1 — Indeed + LinkedIn", "type": "main", "index": 0 }]] },
+    "LinkedIn — Run Actor": { "main": [[{ "node": "LinkedIn — Get Dataset", "type": "main", "index": 0 }]] },
+    "LinkedIn — Get Dataset": { "main": [[{ "node": "LinkedIn — Normalise", "type": "main", "index": 0 }]] },
+    "LinkedIn — Normalise": { "main": [[{ "node": "Merge 1 — Indeed + LinkedIn", "type": "main", "index": 1 }]] },
+    "Merge 1 — Indeed + LinkedIn": { "main": [[{ "node": "Merge 2 — + IrishJobs", "type": "main", "index": 0 }]] },
+    "IrishJobs — Run Actor": { "main": [[{ "node": "IrishJobs — Get Dataset", "type": "main", "index": 0 }]] },
+    "IrishJobs — Get Dataset": { "main": [[{ "node": "IrishJobs — Normalise", "type": "main", "index": 0 }]] },
+    "IrishJobs — Normalise": { "main": [[{ "node": "Merge 2 — + IrishJobs", "type": "main", "index": 1 }]] },
+    "Merge 2 — + IrishJobs": { "main": [[{ "node": "Merge 3 — + ITSearch", "type": "main", "index": 0 }]] },
+    "ITSearch — HTTP Request": { "main": [[{ "node": "ITSearch — Parse", "type": "main", "index": 0 }]] },
+    "ITSearch — Parse": { "main": [[{ "node": "Merge 3 — + ITSearch", "type": "main", "index": 1 }]] },
+    "Merge 3 — + ITSearch": { "main": [[{ "node": "Merge 4 — + TechCareers", "type": "main", "index": 0 }]] },
+    "TechCareers — HTTP Request": { "main": [[{ "node": "TechCareers — Parse", "type": "main", "index": 0 }]] },
+    "TechCareers — Parse": { "main": [[{ "node": "Merge 4 — + TechCareers", "type": "main", "index": 1 }]] },
+    "Merge 4 — + TechCareers": { "main": [[{ "node": "Merge 5 — + Morgan McKinley", "type": "main", "index": 0 }]] },
+    "Morgan McKinley — HTTP Request": { "main": [[{ "node": "Morgan McKinley — Parse", "type": "main", "index": 0 }]] },
+    "Morgan McKinley — Parse": { "main": [[{ "node": "Merge 5 — + Morgan McKinley", "type": "main", "index": 1 }]] },
+    "Merge 5 — + Morgan McKinley": { "main": [[{ "node": "Merge 6 — + Jobgether", "type": "main", "index": 0 }]] },
+    "Jobgether — HTTP Request": { "main": [[{ "node": "Jobgether — Parse", "type": "main", "index": 0 }]] },
+    "Jobgether — Parse": { "main": [[{ "node": "Merge 6 — + Jobgether", "type": "main", "index": 1 }]] },
+    "Merge 6 — + Jobgether": { "main": [[{ "node": "Merge 7 — + Jobsora", "type": "main", "index": 0 }]] },
+    "Jobsora — HTTP Request": { "main": [[{ "node": "Jobsora — Parse", "type": "main", "index": 0 }]] },
+    "Jobsora — Parse": { "main": [[{ "node": "Merge 7 — + Jobsora", "type": "main", "index": 1 }]] },
+    "Merge 7 — + Jobsora": { "main": [[{ "node": "Merge 8 — + RecruitIreland", "type": "main", "index": 0 }]] },
+    "RecruitIreland — HTTP Request": { "main": [[{ "node": "RecruitIreland — Parse", "type": "main", "index": 0 }]] },
+    "RecruitIreland — Parse": { "main": [[{ "node": "Merge 8 — + RecruitIreland", "type": "main", "index": 1 }]] },
+    "Merge 8 — + RecruitIreland": { "main": [[{ "node": "Merge 9 — + Jobs.ie", "type": "main", "index": 0 }]] },
+    "Jobs.ie — HTTP Request": { "main": [[{ "node": "Jobs.ie — Parse", "type": "main", "index": 0 }]] },
+    "Jobs.ie — Parse": { "main": [[{ "node": "Merge 9 — + Jobs.ie", "type": "main", "index": 1 }]] },
+    "Merge 9 — + Jobs.ie": { "main": [[{ "node": "Filter — Remove Empty", "type": "main", "index": 0 }]] },
+    "Filter — Remove Empty": { "main": [[{ "node": "Notion — Check Existing URL", "type": "main", "index": 0 }]] },
+    "Notion — Check Existing URL": { "main": [[{ "node": "Filter — New Jobs Only", "type": "main", "index": 0 }]] },
+    "Filter — New Jobs Only": { "main": [[{ "node": "Claude — Score Job", "type": "main", "index": 0 }]] },
+    "Claude — Score Job": { "main": [[{ "node": "Parse — Score", "type": "main", "index": 0 }]] },
+    "Parse — Score": { "main": [[{ "node": "IF — Score 7+", "type": "main", "index": 0 }]] },
+    "IF — Score 7+": {
+      "main": [
+        [{ "node": "Claude — Cover Letter", "type": "main", "index": 0 }],
+        [{ "node": "Notion — Save Lead (<7)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Claude — Cover Letter": { "main": [[{ "node": "Parse — Cover Letter", "type": "main", "index": 0 }]] },
+    "Parse — Cover Letter": { "main": [[{ "node": "Notion — Save Lead (7+)", "type": "main", "index": 0 }]] },
+    "Notion — Save Lead (7+)": { "main": [[{ "node": "Aggregate — 7+ Jobs", "type": "main", "index": 0 }]] },
+    "Aggregate — 7+ Jobs": { "main": [[{ "node": "Format — Telegram Message", "type": "main", "index": 0 }]] },
+    "Format — Telegram Message": { "main": [[{ "node": "Telegram — Send Summary", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "pinData": {}
+}
