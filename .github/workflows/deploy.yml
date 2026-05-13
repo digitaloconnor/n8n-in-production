@@ -1,0 +1,32 @@
+name: Deploy Workflow
+
+on:
+  workflow_dispatch:
+    inputs:
+      workflow_path:
+        description: 'Path to workflow JSON (e.g. workflows/secops/email-phishing-detection/email-phishing-detection.json)'
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    name: Deploy to n8n
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate before deploy
+        run: |
+          chmod +x scripts/validate-workflow.sh
+          bash scripts/validate-workflow.sh "${{ inputs.workflow_path }}"
+
+      - name: Deploy to n8n
+        env:
+          N8N_API_KEY: ${{ secrets.N8N_API_KEY }}
+          N8N_BASE_URL: ${{ secrets.N8N_BASE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          chmod +x scripts/deploy.sh
+          bash scripts/deploy.sh "${{ inputs.workflow_path }}"

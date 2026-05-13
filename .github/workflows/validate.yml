@@ -1,0 +1,56 @@
+name: Validate Workflows
+
+on:
+  pull_request:
+    paths:
+      - 'workflows/**/*.json'
+  push:
+    branches:
+      - main
+    paths:
+      - 'workflows/**/*.json'
+
+jobs:
+  validate:
+    name: n8n workflow quality checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install jq
+        run: sudo apt-get install -y jq
+
+      - name: Find changed workflow JSONs
+        id: changed
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+            HEAD="${{ github.sha }}"
+          fi
+          # On initial push before.sha may be zeroed — fall back to all workflow JSONs
+          if [[ "$BASE" == "0000000000000000000000000000000000000000" ]]; then
+            FILES=$(find workflows -name '*.json' ! -path 'workflows/inbox/*' | tr '\n' ' ')
+          else
+            FILES=$(git diff --name-only "$BASE" "$HEAD" -- 'workflows/**/*.json' | grep -v '^workflows/inbox/' | tr '\n' ' ')
+          fi
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+
+      - name: Validate each workflow
+        if: steps.changed.outputs.files != ''
+        run: |
+          chmod +x scripts/validate-workflow.sh
+          OVERALL=0
+          for f in ${{ steps.changed.outputs.files }}; do
+            if [[ -f "$f" ]]; then
+              bash scripts/validate-workflow.sh "$f" || OVERALL=1
+              echo ""
+            fi
+          done
+          exit $OVERALL
+
+      - name: No workflow JSONs changed
+        if: steps.changed.outputs.files == ''
+        run: echo "No workflow JSONs changed — skipping validation."

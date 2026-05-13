@@ -169,27 +169,59 @@ Structure:
 
 ---
 
-## Step 7 — Create GitHub Repo and Push
+## Step 7 — Create Feature Branch and Commit
+
+Create a feature branch on the monorepo, commit the new workflow folder, and open a PR.
 
 ```bash
-cd "workflows/<category>/<workflow-name>"
-git init
-git add .
-git commit -m "Initial release: <workflow name>"
-gh repo create digitaloconnor/<workflow-name> --public --description "n8n workflow: <one-line description>" --source=. --remote=origin --push
+git checkout -b feat/<workflow-name>
+git add workflows/<category>/<workflow-name>/
+git commit -m "feat(<workflow-name>): initial release — <one-line description>"
 ```
 
-Report the GitHub URL when done.
+Then open the PR:
+```bash
+gh pr create \
+  --title "feat: add <workflow-name>" \
+  --body "$(cat <<'EOF'
+## Summary
+
+<one-line description of what this workflow does>
+
+## Workflow checklist
+
+- [ ] Every node renamed — no defaults
+- [ ] Yellow sticky note present with full workflow description
+- [ ] Section-level sticky notes for each major step
+- [ ] Node count ≤ 20 (or sub-workflows used)
+- [ ] No hardcoded API keys
+- [ ] Personal identifiers stripped
+- [ ] `.env.example` reflects all required credentials
+- [ ] `README.md` complete
+- [ ] `changelog.md` has v1.0 entry
+- [ ] `test-data.json` populated
+- [ ] CI checks passing
+
+## Deploy
+
+After merge, trigger deploy via **Actions → Deploy Workflow**.
+EOF
+)"
+```
 
 ---
 
-## Step 8 — Deploy to n8n
+## Step 8 — Create Individual GitHub Repo (empty)
+
+Create the per-workflow portfolio repo. Do NOT push to it — the `sync-workflow-repo` CI job will populate it automatically when the PR merges to main.
 
 ```bash
-./scripts/deploy.sh workflows/<category>/<workflow-name>/<workflow-name>.json
+gh repo create digitaloconnor/<workflow-name> \
+  --public \
+  --description "n8n workflow: <one-line description>"
 ```
 
-Report the result. If it fails, show the error and stop — do not retry silently.
+Report the GitHub repo URL. Note that it will be populated after the PR merges.
 
 ---
 
@@ -198,6 +230,8 @@ Report the result. If it fails, show the error and stop — do not retry silentl
 Remove the original file from `workflows/inbox/`:
 ```bash
 rm "workflows/inbox/<original-filename>.json"
+git add workflows/inbox/
+git commit --amend --no-edit
 ```
 
 ---
@@ -208,6 +242,7 @@ Output a summary:
 - Audit findings (pass/fail/flagged)
 - Category assigned
 - Sticky notes added (list section titles)
-- GitHub repo URL
-- n8n deploy result
+- PR URL (ready to review + merge)
+- Individual GitHub repo URL (will be populated after merge)
+- Deploy instruction: merge PR, then trigger **Actions → Deploy Workflow** with path `workflows/<category>/<workflow-name>/<workflow-name>.json`
 - Any issues that need Tony's attention

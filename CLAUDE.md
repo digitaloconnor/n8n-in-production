@@ -73,7 +73,66 @@ cp .env.example .env
 1. Export the workflow JSON from n8n (⋮ → Download)
 2. Drop it in `workflows/inbox/`
 3. Run `/process-workflow`
-4. Done — folder created, docs generated, GitHub repo live, deployed to n8n
+4. Review the PR — CI must pass before merge
+5. Merge to `main` — portfolio repo auto-syncs via CI
+6. Trigger deploy: **Actions → Deploy Workflow** with the workflow path
+
+---
+
+## Development Workflow (SDLC)
+
+### Branch Strategy
+
+| Branch | Purpose |
+|--------|---------|
+| `main` | Stable, CI-passing workflows only. Never push directly. |
+| `feat/<workflow-name>` | New workflow development |
+| `fix/<workflow-name>` | Corrections to existing workflows |
+
+### PR Flow
+
+Every change to a workflow goes through a PR:
+
+```bash
+git checkout -b feat/<workflow-name>
+# make changes
+git add workflows/<category>/<workflow-name>/
+git commit -m "feat(<workflow-name>): description"
+gh pr create
+```
+
+CI checks run automatically on every PR:
+- **`validate`** — JSON syntax, node naming, sticky notes, credential hygiene
+- **`secret-scan`** — scans for leaked API keys or credentials
+
+### Local Commands
+
+```bash
+make validate WORKFLOW=workflows/secops/ssl-cert-monitor/ssl-cert-monitor.json
+make lint              # validate all workflows
+make deploy WORKFLOW=  # deploy a single workflow
+make list              # list workflows on n8n instance
+make new CAT=secops NAME=my-workflow  # scaffold a new workflow folder
+```
+
+### Pre-commit Hooks
+
+Install once:
+```bash
+brew install pre-commit   # or: pip install pre-commit
+pre-commit install
+```
+
+Hooks run on every `git commit`: JSON syntax, credential pattern detection, `.env` guard.
+
+### GitHub Actions
+
+| Action | Trigger | What it does |
+|--------|---------|--------------|
+| `validate.yml` | PR / push to main | Quality checks on changed workflow JSONs |
+| `secret-scan.yml` | Every push | Scans for leaked credentials |
+| `deploy.yml` | Manual (`workflow_dispatch`) | Deploys a workflow to n8n |
+| `sync-workflow-repo.yml` | Merge to main | Pushes changed workflow folders to their individual GitHub repos |
 
 ---
 

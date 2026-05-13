@@ -1,0 +1,24 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-json
+        files: \.json$
+      - id: detect-private-key
+
+  - repo: local
+    hooks:
+      - id: block-env-file
+        name: Block .env from being committed
+        language: fail
+        files: ^\.env$
+        entry: '.env must never be committed — use .env.example instead'
+
+      - id: validate-workflow-json
+        name: Validate n8n workflow JSONs
+        language: script
+        entry: scripts/validate-workflow.sh
+        files: ^workflows/(?!inbox/).*\.json$
+        pass_filenames: true

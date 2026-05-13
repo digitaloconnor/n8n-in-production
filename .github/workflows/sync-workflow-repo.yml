@@ -1,0 +1,66 @@
+name: Sync Workflow Repos
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'workflows/**'
+
+jobs:
+  sync:
+    name: Push changed workflows to their individual GitHub repos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect changed workflow folders
+        id: changed
+        run: |
+          # Find workflow folders that changed (exclude inbox)
+          FOLDERS=$(git diff --name-only HEAD~1 HEAD -- 'workflows/**' \
+            | grep -v '^workflows/inbox/' \
+            | grep -oE 'workflows/[^/]+/[^/]+' \
+            | sort -u \
+            | tr '\n' ' ')
+          echo "folders=$FOLDERS" >> "$GITHUB_OUTPUT"
+
+      - name: Sync each changed workflow folder to its GitHub repo
+        if: steps.changed.outputs.folders != ''
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          git config --global user.email "github-actions@github.com"
+          git config --global user.name "github-actions"
+
+          for folder in ${{ steps.changed.outputs.folders }}; do
+            if [[ ! -d "$folder" ]]; then
+              echo "Skipping $folder (not a directory)"
+              continue
+            fi
+            REPO_NAME=$(basename "$folder")
+            REMOTE="https://x-access-token:${GH_PAT}@github.com/digitaloconnor/${REPO_NAME}.git"
+
+            # Check the remote repo exists
+            if ! git ls-remote "$REMOTE" &>/dev/null; then
+              echo "Skipping $folder — no remote repo digitaloconnor/$REPO_NAME"
+              continue
+            fi
+
+            echo "Syncing $folder → digitaloconnor/$REPO_NAME"
+            TMPDIR=$(mktemp -d)
+            git clone "$REMOTE" "$TMPDIR"
+            rsync -av --delete --exclude='.git' "$folder/" "$TMPDIR/"
+            cd "$TMPDIR"
+            git add -A
+            if git diff --cached --quiet; then
+              echo "No changes to sync for $REPO_NAME"
+            else
+              git commit -m "Sync from monorepo $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              git push origin main
+            fi
+            cd -
+            rm -rf "$TMPDIR"
+          done
